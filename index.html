@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0a0d12" />
+  <meta name="description" content="Démo pédagogique de classification d’expressions faciales, réalisée par le DataScience Club." />
+  <title>DataScience Club — Expression Lab</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="DataScience Club, accueil">
+      <span class="brand-mark" aria-hidden="true">DS</span>
+      <span class="brand-copy">
+        <span class="brand-name">DataScience <strong>Club</strong></span>
+        <span class="brand-caption">LAB · VISION PAR ORDINATEUR</span>
+      </span>
+    </a>
+    <div class="local-pill"><span class="live-dot"></span>Analyse exécutée dans le navigateur</div>
+  </header>
+
+  <main class="app-shell">
+    <section class="workspace" aria-labelledby="page-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">LABORATOIRE PÉDAGOGIQUE</p>
+          <h1 id="page-title">Expression faciale</h1>
+        </div>
+        <span class="demo-tag">DÉMO · 01</span>
+      </div>
+
+      <div id="stage" class="stage">
+        <canvas id="canvas" width="960" height="540" aria-label="Aperçu vidéo et résultats visuels"></canvas>
+        <video id="video" playsinline aria-hidden="true"></video>
+        <div id="placeholder" class="placeholder">
+          <span class="placeholder-icon" aria-hidden="true">◎</span>
+          <strong>Prêt quand tu l’es</strong>
+          <span>Lance la caméra ou importe une image pour commencer.</span>
+        </div>
+        <div id="loading" class="loading" role="status">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <span id="loadingText">Chargement des modèles…</span>
+        </div>
+        <div class="stage-overlay">
+          <span id="faceBadge" class="face-badge">0 visage</span>
+          <span id="stageState" class="stage-state">INITIALISATION</span>
+        </div>
+      </div>
+
+      <div class="actions" aria-label="Actions">
+        <button id="btnCamera" class="button button-primary" disabled><span aria-hidden="true">▶</span> Lancer l’analyse</button>
+        <button id="btnStop" class="button button-secondary" disabled><span aria-hidden="true">■</span> Arrêter</button>
+        <label class="button button-secondary upload-button">
+          <span aria-hidden="true">↥</span> Importer une image
+          <input id="fileInput" type="file" accept="image/*" aria-label="Importer une image" />
+        </label>
+        <span class="action-spacer"></span>
+        <button id="btnShot" class="button button-quiet" disabled title="Enregistrer l’aperçu affiché"><span aria-hidden="true">▣</span> Capture</button>
+        <button id="btnDump" class="button button-quiet" disabled title="Exporter les scores de la dernière analyse"><span aria-hidden="true">{ }</span> JSON</button>
+      </div>
+
+      <details class="settings">
+        <summary>
+          <span><strong>Réglages d’analyse</strong><small>Paramètres du détecteur et de l’affichage</small></span>
+          <span class="summary-action">Personnaliser <span aria-hidden="true">＋</span></span>
+        </summary>
+        <div class="settings-grid">
+          <label class="toggle-control"><span>Image miroir</span><input id="mirror" type="checkbox" checked /><i></i></label>
+          <label class="toggle-control"><span>Cadre visage</span><input id="showBoxes" type="checkbox" checked /><i></i></label>
+          <label class="toggle-control"><span>Repères du visage</span><input id="showLM" type="checkbox" /><i></i></label>
+          <label class="toggle-control"><span>Pixelliser le visage</span><input id="blurFaces" type="checkbox" /><i></i></label>
+          <label class="toggle-control"><span>Trace de mouvement</span><input id="showTrails" type="checkbox" /><i></i></label>
+          <label class="range-control">
+            <span class="range-heading">Seuil du détecteur <output id="thrValue">0,50</output></span>
+            <input id="thr" type="range" min="0.1" max="0.9" step="0.05" value="0.5" />
+            <small>Plus haut = détection plus sélective</small>
+          </label>
+          <label class="range-control">
+            <span class="range-heading">Taille d’analyse <output id="inputSizeValue">320</output></span>
+            <input id="inpSize" type="range" min="160" max="640" step="32" value="320" />
+            <small>Plus grand = davantage de détails, calcul plus lent</small>
+          </label>
+          <label class="range-control">
+            <span class="range-heading">Mémoire de lissage EMA <output id="smoothingValue">60 %</output></span>
+            <input id="smoothing" type="range" min="0.2" max="0.9" step="0.1" value="0.6" />
+            <small>Poids de l’image précédente dans le score lissé</small>
+          </label>
+          <label class="range-control">
+            <span class="range-heading">Taille de l’emoji <output id="emojiSizeValue">96</output></span>
+            <input id="emojiSize" type="range" min="24" max="200" value="96" />
+            <small>Ajuste la taille du repère visuel</small>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <aside class="insights" aria-labelledby="results-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">RÉSULTATS DU MODÈLE</p><h2 id="results-title">Lecture du cadre</h2></div>
+        <span id="qualityBadge" class="state-pill"><i></i><span id="qualityText">En attente</span></span>
+      </div>
+      <section class="dominant-card" aria-live="polite">
+        <div class="dominant-copy">
+          <span class="dominant-kicker">EXPRESSION DOMINANTE ESTIMÉE</span>
+          <strong id="dominantLabel">En attente</strong>
+          <span id="dominantConfidence">Lance une analyse pour voir les scores.</span>
+        </div>
+        <span id="dominantEmoji" class="dominant-emoji" aria-hidden="true">◎</span>
+      </section>
+
+      <section class="metrics" aria-label="Mesures de traitement">
+        <div class="metric"><span>Visages</span><strong id="facesMetric">0</strong></div>
+        <div class="metric"><span>Inférence</span><strong><span id="inferenceMetric">—</span><small> ms</small></strong></div>
+        <div class="metric"><span>Cadence</span><strong><span id="fpsMetric">—</span><small> FPS</small></strong></div>
+      </section>
+
+      <section class="scores-section" aria-labelledby="scores-title">
+        <div class="scores-heading">
+          <div><h3 id="scores-title">Distribution des scores</h3><p id="scoreCaption">Scores de classification · non calibrés · en attente</p></div>
+          <span class="scale-label">0—100</span>
+        </div>
+        <div id="exprList" class="score-list" aria-live="polite">
+          <p class="empty-state">Les scores apparaîtront après une détection.</p>
+        </div>
+      </section>
+
+      <section class="pipeline-card" aria-labelledby="pipeline-title">
+        <p class="eyebrow">MÉTHODE</p>
+        <h3 id="pipeline-title">Pipeline data science</h3>
+        <ol class="pipeline">
+          <li><span class="step-number">01</span><div><strong>Acquisition</strong><p>Image caméra ou photo importée.</p></div></li>
+          <li><span class="step-number">02</span><div><strong>Détection</strong><p>Localisation du visage avec seuil ajustable.</p></div></li>
+          <li><span class="step-number">03</span><div><strong>Classification</strong><p>Scores du modèle pour 7 expressions.</p></div></li>
+          <li><span class="step-number">04</span><div><strong>Lissage temporel</strong><p>Moyenne EMA pour atténuer les variations entre images.</p></div></li>
+        </ol>
+      </section>
+
+      <section class="caveat" role="note">
+        <span class="caveat-icon" aria-hidden="true">i</span>
+        <div><strong>Une estimation, pas un diagnostic</strong><p>Le modèle classe des expressions visibles. Il ne peut pas déterminer avec certitude l’humeur ou l’état intérieur d’une personne.</p></div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span><strong>Réalisé par DataScience Club</strong> · Prototype éducatif</span>
+    <span>Vidéo traitée localement · bibliothèque chargée depuis jsDelivr</span>
+  </footer>
+  <div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
